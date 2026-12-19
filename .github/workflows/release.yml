@@ -1,0 +1,35 @@
+name: Publish release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Unpack project
+        run: unzip -q -o "$(ls E39BoardMonitor*.zip | head -1)"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build
+        working-directory: E39BoardMonitor
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Make latest.json + apk
+        id: v
+        run: |
+          cp "$(find E39BoardMonitor/app/build/outputs/apk/release -name '*.apk' | head -1)" app-release.apk
+          VN=$(grep -oE "versionName '[^']+'" E39BoardMonitor/app/build.gradle | head -1 | cut -d"'" -f2)
+          VC=$(grep -oE "versionCode [0-9]+" E39BoardMonitor/app/build.gradle | head -1 | awk '{print $2}')
+          O=${{ github.repository_owner }}
+          printf '{ "versionCode": %s, "versionName": "%s", "url": "https://github.com/%s/boardmonitor39-releases/releases/latest/download/app-release.apk", "notes": "%s" }\n' "$VC" "$VN" "$O" "${{ github.ref_name }}" > latest.json
+          echo "vn=$VN" >> $GITHUB_OUTPUT
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ github.repository_owner }}/boardmonitor39-releases
+          token: ${{ secrets.RELEASES_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: BoardMonitor39 ${{ steps.v.outputs.vn }}
+          files: |
+            app-release.apk
+            latest.json
