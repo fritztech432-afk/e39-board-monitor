@@ -1,1 +1,39 @@
-{"name":"Build APK","on":{"push":null,"workflow_dispatch":null},"jobs":{"build":{"runs-on":"ubuntu-latest","steps":[{"uses":"actions/checkout@v5"},{"name":"Unpack project","run":"unzip -q -o E39BoardMonitor.zip"},{"uses":"actions/setup-java@v5","with":{"distribution":"temurin","java-version":"17"}},{"name":"Build","working-directory":"E39BoardMonitor","run":"chmod +x gradlew && ./gradlew assembleRelease --no-daemon"},{"uses":"actions/upload-artifact@v4","with":{"name":"E39-Board-Monitor-APK","path":"E39BoardMonitor/app/build/outputs/apk/release/*.apk"}}]}}}
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Unpack project
+        run: unzip -q -o "$(ls E39BoardMonitor*.zip | head -1)"
+
+      # Fetch the offline-map libraries into the app's assets so they ship inside the APK
+      # and work with no internet in the car.
+      - name: Add offline-map libraries
+        run: |
+          VDIR="E39BoardMonitor/app/src/main/assets/ui/vendor"
+          mkdir -p "$VDIR"
+          curl -sSL --retry 3 https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js  -o "$VDIR/maplibre-gl.js"
+          curl -sSL --retry 3 https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css -o "$VDIR/maplibre-gl.css"
+          curl -sSL --retry 3 https://cdn.jsdelivr.net/npm/pmtiles@3.2.1/dist/pmtiles.js          -o "$VDIR/pmtiles.js"
+          echo "Vendored map libraries:"; ls -la "$VDIR"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build
+        working-directory: E39BoardMonitor
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: E39-Board-Monitor-APK
+          path: E39BoardMonitor/app/build/outputs/apk/release/*.apk
